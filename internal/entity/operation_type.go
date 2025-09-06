@@ -9,7 +9,7 @@ const (
 	OperationTypeWithdraw OperationType = "withdraw"
 )
 
-func ConvertStringToOperationType(operationType walletV1.UpdateWalletRequestOperationType) OperationType {
+func ConvertPBToOperationType(operationType walletV1.UpdateWalletRequestOperationType) OperationType {
 	switch operationType {
 	case walletV1.UpdateWalletRequestOperationTypeDEPOSIT:
 		return OperationTypeDeposit

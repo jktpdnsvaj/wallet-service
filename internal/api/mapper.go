@@ -8,7 +8,7 @@ import (
 func ConvertPBToEntity(wallet *walletV1.UpdateWalletRequest) *entity.WalletRequest {
 	return &entity.WalletRequest{
 		WalletUUID: wallet.WalletUUID,
-		Operation:  entity.ConvertStringToOperationType(wallet.OperationType),
+		Operation:  entity.ConvertPBToOperationType(wallet.OperationType),
 		Amount:     wallet.Amount,
 	}
 }

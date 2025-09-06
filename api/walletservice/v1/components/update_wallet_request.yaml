@@ -1,0 +1,25 @@
+type: object
+required:
+  - wallet_uuid
+  - operation_type
+  - amount
+
+properties:
+  wallet_uuid:
+    type: string
+    description: Уникальные идентификаторы кошелька
+    example:
+      - "6ba7b810-9dad-11d1-80b4-00c04fd430c8"
+  operation_type:
+    type: string
+    description: Операция над изменением баланса
+    enum:
+      - DEPOSIT
+      - WITHDRAW
+    example:
+      - DEPOSIT
+      - WITHDRAW
+  amount:
+    type: number
+    description: Сумма, используемая при изменение баланса
+    example: 1000.1

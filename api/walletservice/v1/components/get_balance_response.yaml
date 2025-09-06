@@ -1,0 +1,8 @@
+type: object
+required:
+  - balance
+properties:
+  balance:
+    type: number
+    description: Баланс кошелька
+    example: 500.1

@@ -1,0 +1,7 @@
+name: wallet_uuid
+in: path
+required: true
+description: UUID кошелька
+schema:
+  type: string
+  example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"

@@ -1,0 +1,197 @@
+openapi: 3.0.3
+info:
+  title: WalletService API
+  version: 1.0.0
+  description: API для работы с данными о кошельке
+tags:
+  - name: Wallet
+    description: Операции с данными о кошельке — получение и обновление баланса
+  - name: Balance
+    description: Актуальный баланс кошелька
+paths:
+  /api/v1/wallet:
+    post:
+      summary: Update wallet
+      operationId: UpdateWallet
+      tags:
+        - Wallet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/update_wallet_request'
+      responses:
+        '200':
+          description: Wallet successfully updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/update_wallet_response'
+        '404':
+          description: Wallet Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/not_found_error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_server_error'
+        default:
+          description: Unexpected error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/generic_error'
+  /api/v1/wallets/{wallet_uuid}:
+    parameters:
+      - $ref: '#/components/parameters/wallet_uuid'
+    get:
+      summary: Get balance data by wallet_uuid
+      operationId: GetBalance
+      tags:
+        - Balance
+      responses:
+        '200':
+          description: Balance information successfully retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/get_balance_response'
+        '400':
+          description: Bad request - validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bad_request_error'
+        '404':
+          description: Wallet not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/not_found_error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/internal_server_error'
+        default:
+          description: Unexpected error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/generic_error'
+components:
+  schemas:
+    update_wallet_request:
+      type: object
+      required:
+        - wallet_uuid
+        - operation_type
+        - amount
+      properties:
+        wallet_uuid:
+          type: string
+          description: Уникальные идентификаторы кошелька
+          example:
+            - 6ba7b810-9dad-11d1-80b4-00c04fd430c8
+        operation_type:
+          type: string
+          description: Операция над изменением баланса
+          enum:
+            - DEPOSIT
+            - WITHDRAW
+          example:
+            - DEPOSIT
+            - WITHDRAW
+        amount:
+          type: number
+          description: Сумма, используемая при изменение баланса
+          example: 1000.1
+    generic_error:
+      type: object
+      properties:
+        code:
+          type: integer
+          description: HTTP-код ошибки
+        message:
+          type: string
+          description: Описание ошибки
+    update_wallet_response:
+      type: object
+      required:
+        - wallet_uuid
+      properties:
+        wallet_uuid:
+          type: string
+          description: Уникальный идентификатор кошелька
+          example:
+            - 6ba7b810-9dad-11d1-80b4-00c04fd430c8
+    not_found_error:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: integer
+          description: HTTP-код ошибки
+          example: 404
+        message:
+          type: string
+          description: Описание ошибки
+          example: Subscription not found
+    internal_server_error:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: integer
+          description: HTTP-код ошибки
+          example: 500
+        message:
+          type: string
+          description: Описание ошибки
+          example: Internal server error occurred
+    get_balance_response:
+      type: object
+      required:
+        - balance
+      properties:
+        balance:
+          type: number
+          description: Баланс кошелька
+          example: 500.1
+    bad_request_error:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: integer
+          description: HTTP-код ошибки
+          example: 400
+        message:
+          type: string
+          description: Описание ошибки
+          example: 'Bad Request: Invalid parameter format'
+  parameters:
+    wallet_uuid:
+      name: wallet_uuid
+      in: path
+      required: true
+      description: UUID кошелька
+      schema:
+        type: string
+        example: a1b2c3d4-e5f6-7890-abcd-ef1234567890
+x-ogen:
+  target: ./pkg/openapi/wallet/v1
+  package: wallet_v1
+  clean: true

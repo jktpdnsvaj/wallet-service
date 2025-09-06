@@ -1,0 +1,22 @@
+openapi: 3.0.3
+info:
+  title: WalletService API
+  version: 1.0.0
+  description: API для работы с данными о кошельке
+
+x-ogen:
+  target: ./pkg/openapi/wallet/v1
+  package: wallet_v1
+  clean: true
+
+tags:
+  - name: Wallet
+    description: Операции с данными о кошельке — получение и обновление баланса
+  - name: Balance
+    description: Актуальный баланс кошелька
+
+paths:
+  /api/v1/wallet:
+    $ref: ./paths/update_wallet.yaml
+  /api/v1/wallets/{wallet_uuid}:
+    $ref: ./paths/balance_by_wallet_uuid.yaml

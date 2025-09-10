@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   postgres-master:
     image: postgres:15
@@ -9,6 +7,11 @@ services:
       POSTGRES_DB: ${DB_NAME}
       POSTGRES_REPLICATION_USER: ${POSTGRES_REPLICATION_USER}
       POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPLICATION_PASSWORD}
+    command:
+      - bash
+      - -c
+      - |
+        exec docker-entrypoint.sh postgres -c wal_level=replica -c max_wal_senders=10 -c max_replication_slots=10 -c hot_standby=on -c listen_addresses='*'
     ports:
       - "${DB_PORT}:5432"
     volumes:
@@ -16,108 +19,90 @@ services:
       - ./master-init:/docker-entrypoint-initdb.d
     networks:
       - app-network
-    env_file:
-      - .env
 
-  postgres-replica1:
+  postgres-replica:
     image: postgres:15
     environment:
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_REPLICATION_USER: ${POSTGRES_REPLICATION_USER}
+      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPLICATION_PASSWORD}
     ports:
       - "${POSTGRES_REPLICA1_PORT}:5432"
     volumes:
-      - postgres-replica1-data:/var/lib/postgresql/data
-    command: >
-      sh -c "
-      echo 'Ожидание запуска мастера...' &&
-      sleep 10 &&
-      echo 'Настройка репликации...' &&
-      rm -rf /var/lib/postgresql/data/* &&
-      PGPASSWORD=${POSTGRES_REPLICATION_PASSWORD} pg_basebackup -h postgres-master -U ${POSTGRES_REPLICATION_USER} -D /var/lib/postgresql/data -Fp -Xs -P -R &&
-      exec postgres -c hot_standby=on
-      "
+      - postgres-replica-data:/var/lib/postgresql/data
+    command:
+      - bash
+      - -c
+      - |
+        echo 'Ждем мастера...'
+        sleep 30
+        
+        while ! pg_isready -h postgres-master -U "${POSTGRES_REPLICATION_USER}"; do
+          sleep 2
+          echo 'Мастер еще не готов для репликации...'
+        done
+        
+        echo 'Настраиваем репликацию...'
+        
+        rm -rf /var/lib/postgresql/data/*
+        PGPASSWORD="${POSTGRES_REPLICATION_PASSWORD}" pg_basebackup -h postgres-master -U "${POSTGRES_REPLICATION_USER}" -D /var/lib/postgresql/data -Fp -Xs -P -R
+        
+        touch /var/lib/postgresql/data/standby.signal
+        
+        chmod 0700 /var/lib/postgresql/data
+        
+        echo 'Репликация настроена, запускаем PostgreSQL...'
+        exec postgres -D /var/lib/postgresql/data -c hot_standby=on
+    user: postgres
     depends_on:
       - postgres-master
     networks:
       - app-network
-    env_file:
-      - .env
 
-  postgres-replica2:
-    image: postgres:15
-    environment:
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-    ports:
-      - "${POSTGRES_REPLICA2_PORT}:5432"
+  migrations:
+    build:
+      context: .
+      dockerfile: Dockerfile.migrations
+    container_name: app-migrations
     volumes:
-      - postgres-replica2-data:/var/lib/postgresql/data
-    command: >
-      sh -c "
-      echo 'Ожидание запуска мастера...' &&
-      sleep 15 &&
-      echo 'Настройка репликации...' &&
-      rm -rf /var/lib/postgresql/data/* &&
-      PGPASSWORD=${POSTGRES_REPLICATION_PASSWORD} pg_basebackup -h postgres-master -U ${POSTGRES_REPLICATION_USER} -D /var/lib/postgresql/data -Fp -Xs -P -R &&
-      exec postgres -c hot_standby=on
-      "
+      - ./migrations:/migrations
+      - .:/app
+    working_dir: /app
+    environment:
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME}
+      DB_HOST: postgres-master
+      DB_PORT: 5432
+    command:
+      - bash
+      - -c
+      - |
+        echo "DB_HOST: ${DB_HOST}"
+        echo "DB_PORT: ${DB_PORT}"
+        echo "DB_USER: ${DB_USER}"
+        echo "DB_NAME: ${DB_NAME}"
+        
+        echo 'Ожидание готовности PostgreSQL...'
+        until pg_isready -h "${DB_HOST}" -U "${DB_USER}"; do
+          sleep 5
+          echo 'PostgreSQL еще не готов...'
+        done
+      
+        echo 'Проверка доступности базы данных...'
+        until PGPASSWORD="${DB_PASSWORD}" psql -h "${DB_HOST}" -U "${DB_USER}" -d "${DB_NAME}" -c 'SELECT 1' > /dev/null 2>&1; do
+          sleep 5
+          echo "База данных ${DB_NAME} еще не готова..."
+        done
+      
+        echo 'Мастер и база данных готовы, применяем миграции через Goose...'
+        goose -dir /migrations postgres "postgresql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}?sslmode=disable" up
     depends_on:
       - postgres-master
     networks:
       - app-network
-    env_file:
-      - .env
-
-  postgres-replica3:
-    image: postgres:15
-    environment:
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-    ports:
-      - "${POSTGRES_REPLICA3_PORT}:5432"
-    volumes:
-      - postgres-replica3-data:/var/lib/postgresql/data
-    command: >
-      sh -c "
-      echo 'Ожидание запуска мастера...' &&
-      sleep 20 &&
-      echo 'Настройка репликации...' &&
-      rm -rf /var/lib/postgresql/data/* &&
-      PGPASSWORD=${POSTGRES_REPLICATION_PASSWORD} pg_basebackup -h postgres-master -U ${POSTGRES_REPLICATION_USER} -D /var/lib/postgresql/data -Fp -Xs -P -R &&
-      exec postgres -c hot_standby=on
-      "
-    depends_on:
-      - postgres-master
-    networks:
-      - app-network
-    env_file:
-      - .env
-
-  postgres-replica4:
-    image: postgres:15
-    environment:
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-    ports:
-      - "${POSTGRES_REPLICA4_PORT}:5432"
-    volumes:
-      - postgres-replica4-data:/var/lib/postgresql/data
-    command: >
-      sh -c "
-      echo 'Ожидание запуска мастера...' &&
-      sleep 25 &&
-      echo 'Настройка репликации...' &&
-      rm -rf /var/lib/postgresql/data/* &&
-      PGPASSWORD=${POSTGRES_REPLICATION_PASSWORD} pg_basebackup -h postgres-master -U ${POSTGRES_REPLICATION_USER} -D /var/lib/postgresql/data -Fp -Xs -P -R &&
-      exec postgres -c hot_standby=on
-      "
-    depends_on:
-      - postgres-master
-    networks:
-      - app-network
-    env_file:
-      - .env
+    restart: "no"
 
   app:
     build: .
@@ -126,25 +111,19 @@ services:
       - "${SERVER_PORT}:8080"
     environment:
       DATABASE_URL: "postgresql://${DB_USER}:${DB_PASSWORD}@postgres-master:5432/${DB_NAME}"
-      DATABASE_REPLICAS: "postgres-replica1:5432,postgres-replica2:5432,postgres-replica3:5432,postgres-replica4:5432"
+      DATABASE_REPLICA_URL: "postgresql://${DB_USER}:${DB_PASSWORD}@postgres-replica:5432/${DB_NAME}"
     depends_on:
       - postgres-master
-      - postgres-replica1
-      - postgres-replica2
-      - postgres-replica3
-      - postgres-replica4
+      - migrations
     networks:
       - app-network
     restart: unless-stopped
-    env_file:
-      - .env
+    volumes:
+      - ./.env:/app/.env
 
 volumes:
   postgres-master-data:
-  postgres-replica1-data:
-  postgres-replica2-data:
-  postgres-replica3-data:
-  postgres-replica4-data:
+  postgres-replica-data:
 
 networks:
   app-network:

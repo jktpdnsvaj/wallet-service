@@ -28,7 +28,6 @@ func main() {
 
 	dbURI := os.Getenv("DB_URI")
 	dbReplicaURI := os.Getenv("DB_REPLICA_URI")
-	localhost := os.Getenv("SERVER_HOST")
 	port := os.Getenv("SERVER_PORT")
 
 	master, err := pgxpool.New(ctx, dbURI)
@@ -55,19 +54,17 @@ func main() {
 	}
 
 	server := &http.Server{
-		Addr:    net.JoinHostPort(localhost, port),
+		Addr:    net.JoinHostPort("0.0.0.0", port),
 		Handler: serv,
 	}
 
 	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	signal.Notify(stop, syscall.SIGTERM, os.Interrupt)
 
-	go func() {
-		log.Printf("Server starting on :%s", port)
-		if err = server.ListenAndServe(); err != nil && !errors.Is(http.ErrServerClosed, err) {
-			log.Fatalf("Server failed: %v", err)
-		}
-	}()
+	log.Printf("Server starting on :%s", port)
+	if err = server.ListenAndServe(); err != nil && !errors.Is(http.ErrServerClosed, err) {
+		log.Fatalf("Server failed: %v", err)
+	}
 
 	<-stop
 	log.Println("Shutting down server...")

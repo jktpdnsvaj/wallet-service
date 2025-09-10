@@ -10,7 +10,7 @@ RUN go mod download
 
 COPY . .
 
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /app/main ./cmd
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /app/main ./cmd;
 
 FROM alpine:3.18
 
@@ -21,14 +21,8 @@ RUN addgroup -g 1000 appuser && \
 
 WORKDIR /app
 
+COPY --from=builder --chown=appuser:appuser /app/.env /app/.env
 COPY --from=builder --chown=appuser:appuser /app/main /app/main
-
-COPY --chown=appuser:appuser ./static ./static
-COPY --chown=appuser:appuser ./templates ./templates
-
-RUN chown appuser:appuser /app
-
-USER appuser
 
 EXPOSE 8080
 

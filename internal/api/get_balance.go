@@ -3,9 +3,10 @@ package api
 import (
 	"context"
 	"errors"
+	"net/http"
+
 	"github.com/oleghehe/wallet_service/internal/entity"
 	walletV1 "github.com/oleghehe/wallet_service/pkg/openapi/wallet/v1"
-	"net/http"
 )
 
 func (s *Server) GetBalance(ctx context.Context, params walletV1.GetBalanceParams) (walletV1.GetBalanceRes, error) {
@@ -17,6 +18,5 @@ func (s *Server) GetBalance(ctx context.Context, params walletV1.GetBalanceParam
 
 		return &walletV1.InternalServerError{Code: http.StatusInternalServerError, Message: err.Error()}, err
 	}
-
 	return &walletV1.GetBalanceResponse{Balance: balance}, nil
 }

@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	sq "github.com/Masterminds/squirrel"
@@ -14,6 +15,8 @@ const (
 	tableName = "wallets"
 )
 
+var psql = sq.StatementBuilder.PlaceholderFormat(sq.Dollar)
+
 type Repository struct {
 	master  *pgxpool.Pool
 	replica *pgxpool.Pool
@@ -24,7 +27,7 @@ func NewRepository(master *pgxpool.Pool, replica *pgxpool.Pool) *Repository {
 }
 
 func (r *Repository) GetBalanceByUUID(ctx context.Context, uuid string) (float64, error) {
-	query, args, err := sq.Select("balance").From(tableName).Where(sq.Eq{"wallet_uuid": uuid}).ToSql()
+	query, args, err := psql.Select("balance").From(tableName).Where(sq.Eq{"wallet_uuid": uuid}).ToSql()
 	if err != nil {
 		return 0, entity.DBError
 	}
@@ -33,14 +36,17 @@ func (r *Repository) GetBalanceByUUID(ctx context.Context, uuid string) (float64
 
 	var balance float64
 	if err = row.Scan(&balance); err != nil {
-		return 0, entity.WalletNotFound
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, entity.WalletNotFound
+		}
+		return 0, entity.DBError
 	}
 
 	return balance, nil
 }
 
 func (r *Repository) SaveWallet(ctx context.Context, tx pgx.Tx, wallet *entity.Wallet) error {
-	query, args, err := sq.Update(tableName).Where(sq.Eq{"wallet_uuid": wallet.WalletUUID}).Set("balance", wallet.Amount).ToSql()
+	query, args, err := psql.Update(tableName).Where(sq.Eq{"wallet_uuid": wallet.WalletUUID}).Set("balance", wallet.Amount).ToSql()
 	if err != nil {
 		return entity.DBError
 	}
@@ -57,44 +63,33 @@ func (r *Repository) SelectForUpdate(ctx context.Context,
 	walletUUID string,
 	lockOption string,
 	callback func(ctx context.Context, tx pgx.Tx, wallet *entity.Wallet) error) error {
-	tx, err := r.master.BeginTx(ctx, pgx.TxOptions{
-		IsoLevel: pgx.ReadCommitted,
-	})
-	if err != nil {
-		return entity.CreateTransactionError
-	}
 
-	committed := false
+	tx, err := r.master.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", entity.DBError)
+	}
 	defer func() {
-		if !committed && tx != nil {
+		if err != nil {
 			tx.Rollback(ctx)
+		} else {
+			tx.Commit(ctx)
 		}
 	}()
 
-	query, args, err := sq.Select("*").From(tableName).Where(sq.Eq{"wallet_uuid": walletUUID}).Suffix(lockOption).ToSql()
+	query, args, err := psql.Select("wallet_uuid", "balance").From(tableName).Where(sq.Eq{"wallet_uuid": walletUUID}).Suffix(lockOption).ToSql()
 	if err != nil {
-		return entity.DBError
+		return fmt.Errorf("failed to build select query: %w", entity.DBError)
 	}
 
 	row := tx.QueryRow(ctx, query, args...)
 
-	var wallet Wallet
-	err = row.Scan(
-		&wallet.WalletUUID,
-		&wallet.Amount,
-	)
-	if err != nil {
-		return entity.WalletNotFound
+	var wallet entity.Wallet
+	if err = row.Scan(&wallet.WalletUUID, &wallet.Amount); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return entity.WalletNotFound
+		}
+		return fmt.Errorf("failed to scan wallet: %w", entity.DBError)
 	}
 
-	if err = callback(ctx, tx, wallet.ConvertModelToEntity()); err != nil {
-		return fmt.Errorf("callback failed: %w", err)
-	}
-
-	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("failed to commit transaction: %w", err)
-	}
-	committed = true
-
-	return nil
+	return callback(ctx, tx, &wallet)
 }
